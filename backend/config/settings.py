@@ -145,11 +145,10 @@ cors_origins_env = os.environ.get(
     'http://localhost:5173,http://127.0.0.1:5173'
 )
 CORS_ALLOWED_ORIGINS = [
+    "https://expense-tracker-6ojt623q4-expense-tracker25.vercel.app",
+    "https://expense-tracker-smoky-six-50.vercel.app",
     "http://localhost:5173",
     "http://127.0.0.1:5173",
-    "https://expense-tracker-smoky-six-50.vercel.app",
-    "https://expense-tracker-1omz8hbu5-expense-tracker25.vercel.app",
-    "https://expense-tracker-kff82n0nz-expense-tracker25.vercel.app",
 ]
     
 
