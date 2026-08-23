@@ -1,0 +1,11 @@
+.vercel
+
+backend/venv/
+
+backend/venv/
+.env
+*.env
+
+__pycache__/
+*.pyc
+*.sqlite3

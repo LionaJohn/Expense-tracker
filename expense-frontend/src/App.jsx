@@ -18,6 +18,7 @@ function getCategoryIcon(categoryId) {
   const match = CATEGORIES.find(
     (c) => c.id.toLowerCase() === (categoryId || '').toLowerCase()
   );
+
   return match ? match.icon : '💸';
 }
 
@@ -27,8 +28,14 @@ function getTodayString() {
 }
 
 function App() {
-  // Auth state
-  const [token, setToken] = useState(() => localStorage.getItem('token') || '');
+  // =========================
+  // AUTHENTICATION
+  // =========================
+
+  const [token, setToken] = useState(
+    () => localStorage.getItem('token') || ''
+  );
+
   const [user, setUser] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem('user')) || null;
@@ -37,81 +44,148 @@ function App() {
     }
   });
 
-  const [authTab, setAuthTab] = useState('login'); // 'login' | 'register'
-  const [authForm, setAuthForm] = useState({ username: '', email: '', password: '' });
+  const [authTab, setAuthTab] = useState('login');
+
+  const [authForm, setAuthForm] = useState({
+    username: '',
+    email: '',
+    password: '',
+  });
+
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState('');
 
-  // Expenses data state
+  // =========================
+  // EXPENSE DATA
+  // =========================
+
   const [expenses, setExpenses] = useState([]);
+
   const [summary, setSummary] = useState({
     monthly_total: 0,
     all_time_total: 0,
     expense_count: 0,
     category_breakdown: [],
   });
+
   const [dataLoading, setDataLoading] = useState(false);
 
-  // Filter & Search
+  // =========================
+  // SEARCH AND FILTER
+  // =========================
+
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Add Expense form
+  // =========================
+  // ADD EXPENSE FORM
+  // =========================
+
   const [form, setForm] = useState({
     amount: '',
     category: 'Food',
     description: '',
     date: getTodayString(),
   });
+
   const [formSubmitting, setFormSubmitting] = useState(false);
 
-  // Toast alerts
+  // =========================
+  // TOASTS
+  // =========================
+
   const [toasts, setToasts] = useState([]);
 
   const addToast = (message, type = 'success') => {
     const id = Date.now() + Math.random();
-    setToasts((prev) => [...prev, { id, message, type }]);
+
+    setToasts((prev) => [
+      ...prev,
+      {
+        id,
+        message,
+        type,
+      },
+    ]);
+
     setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
+      setToasts((prev) => prev.filter((toast) => toast.id !== id));
     }, 3500);
   };
 
-  // Listen for auth expiry
+  // =========================
+  // AUTH EXPIRY
+  // =========================
+
   useEffect(() => {
     const handleAuthExpired = () => {
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+
       setToken('');
       setUser(null);
-      addToast('Session expired. Please log in again.', 'error');
+
+      addToast(
+        'Session expired. Please sign in again.',
+        'error'
+      );
     };
-    window.addEventListener('auth-expired', handleAuthExpired);
-    return () => window.removeEventListener('auth-expired', handleAuthExpired);
+
+    window.addEventListener(
+      'auth-expired',
+      handleAuthExpired
+    );
+
+    return () => {
+      window.removeEventListener(
+        'auth-expired',
+        handleAuthExpired
+      );
+    };
   }, []);
 
-  // Fetch expenses and summary when authenticated or filters change
+  // =========================
+  // LOAD EXPENSE DATA
+  // =========================
+
   const loadData = async () => {
     if (!token) return;
+
     setDataLoading(true);
+
     try {
       const params = {};
-      if (selectedCategory && selectedCategory !== 'all') {
+
+      if (
+        selectedCategory &&
+        selectedCategory !== 'all'
+      ) {
         params.category = selectedCategory;
       }
+
       if (searchQuery.trim()) {
         params.search = searchQuery.trim();
       }
 
-      const [expensesData, summaryData] = await Promise.all([
-        expenseAPI.list(params),
-        expenseAPI.getSummary(),
-      ]);
+      const [expensesData, summaryData] =
+        await Promise.all([
+          expenseAPI.list(params),
+          expenseAPI.getSummary(),
+        ]);
 
       setExpenses(expensesData);
       setSummary(summaryData);
     } catch (err) {
-      console.error('Error loading data:', err);
-      // If error not 401, display toast
+      console.error(
+        'Error loading expense data:',
+        err
+      );
+
       if (err?.response?.status !== 401) {
-        addToast('Failed to load expenses data', 'error');
+        addToast(
+          'Failed to load expenses data',
+          'error'
+        );
       }
     } finally {
       setDataLoading(false);
@@ -122,72 +196,180 @@ function App() {
     if (token) {
       loadData();
     }
-  }, [token, selectedCategory, searchQuery]);
+  }, [
+    token,
+    selectedCategory,
+    searchQuery,
+  ]);
 
-  // Auth Submit Handlers
+  // =========================
+  // LOGIN / SIGN UP
+  // =========================
+
   const handleAuthSubmit = async (e) => {
     e.preventDefault();
+
     setAuthError('');
     setAuthLoading(true);
 
     try {
       if (authTab === 'login') {
-        const data = await authAPI.login(authForm.username, authForm.password);
-        localStorage.setItem('token', data.token);
-        localStorage.setItem('user', JSON.stringify(data.user));
+        // SIGN IN
+
+        const data = await authAPI.login(
+          authForm.username,
+          authForm.password
+        );
+
+        localStorage.setItem(
+          'token',
+          data.token
+        );
+
+        localStorage.setItem(
+          'user',
+          JSON.stringify(data.user)
+        );
+
         setToken(data.token);
         setUser(data.user);
-        addToast(`Welcome back, ${data.user.username}!`, 'success');
+
+        addToast(
+          `Welcome back, ${data.user.username}!`,
+          'success'
+        );
       } else {
+        // SIGN UP
+
+        if (authForm.password.length < 6) {
+          setAuthError(
+            'Password must be at least 6 characters.'
+          );
+          return;
+        }
+
         const data = await authAPI.register(
           authForm.username,
           authForm.email,
           authForm.password
         );
-        localStorage.setItem('token', data.token);
-        localStorage.setItem('user', JSON.stringify(data.user));
+
+        localStorage.setItem(
+          'token',
+          data.token
+        );
+
+        localStorage.setItem(
+          'user',
+          JSON.stringify(data.user)
+        );
+
         setToken(data.token);
         setUser(data.user);
-        addToast(`Account created successfully! Welcome, ${data.user.username}`, 'success');
+
+        addToast(
+          `Account created successfully! Welcome, ${data.user.username}!`,
+          'success'
+        );
       }
+
+      // Clear form after successful authentication
+      setAuthForm({
+        username: '',
+        email: '',
+        password: '',
+      });
     } catch (err) {
-      const errMsg =
-        err?.response?.data?.error ||
-        err?.response?.data?.detail ||
-        'Authentication failed. Please check your credentials.';
-      setAuthError(errMsg);
+      console.error(
+        'Authentication error:',
+        err
+      );
+
+      const errorData = err?.response?.data;
+
+      const errorMessage =
+        errorData?.error ||
+        errorData?.detail ||
+        errorData?.username?.[0] ||
+        errorData?.password?.[0] ||
+        'Authentication failed. Please check your details.';
+
+      setAuthError(errorMessage);
     } finally {
       setAuthLoading(false);
     }
   };
 
+  // =========================
+  // LOGOUT
+  // =========================
+
   const handleLogout = async () => {
-    await authAPI.logout();
+    try {
+      await authAPI.logout();
+    } catch (err) {
+      console.error(
+        'Logout API error:',
+        err
+      );
+    }
+
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+
     setToken('');
     setUser(null);
     setExpenses([]);
-    addToast('Logged out successfully', 'success');
+
+    addToast(
+      'Logged out successfully',
+      'success'
+    );
   };
 
-  // Add Expense Handler
+  // =========================
+  // ADD EXPENSE
+  // =========================
+
   const handleAddExpense = async (e) => {
     e.preventDefault();
-    if (!form.amount || Number(form.amount) <= 0) {
-      addToast('Please enter a valid expense amount', 'error');
+
+    if (
+      !form.amount ||
+      Number(form.amount) <= 0
+    ) {
+      addToast(
+        'Please enter a valid expense amount.',
+        'error'
+      );
       return;
     }
+
     if (!form.description.trim()) {
-      addToast('Please enter a description', 'error');
+      addToast(
+        'Please enter a description.',
+        'error'
+      );
+      return;
+    }
+
+    if (!form.date) {
+      addToast(
+        'Please select a date.',
+        'error'
+      );
       return;
     }
 
     setFormSubmitting(true);
+
     try {
       await expenseAPI.create({
-        amount: parseFloat(form.amount).toFixed(2),
+        amount: Number(form.amount).toFixed(2),
         category: form.category,
-        description: form.description.trim(),
-        date: form.date || getTodayString(),
+        description:
+          form.description.trim(),
+        date: form.date,
       });
 
       setForm({
@@ -197,59 +379,138 @@ function App() {
         date: getTodayString(),
       });
 
-      addToast('Expense added successfully!', 'success');
+      addToast(
+        'Expense added successfully!',
+        'success'
+      );
+
       await loadData();
     } catch (err) {
-      console.error('Error adding expense:', err);
-      addToast('Failed to add expense. Please try again.', 'error');
+      console.error(
+        'Error adding expense:',
+        err
+      );
+
+      const message =
+        err?.response?.data?.detail ||
+        err?.response?.data?.error ||
+        'Failed to add expense. Please try again.';
+
+      addToast(message, 'error');
     } finally {
       setFormSubmitting(false);
     }
   };
 
-  // Delete Expense Handler
-  const handleDeleteExpense = async (id, description) => {
-    if (!window.confirm(`Delete expense "${description}"?`)) return;
+  // =========================
+  // DELETE EXPENSE
+  // =========================
+
+  const handleDeleteExpense = async (
+    id,
+    description
+  ) => {
+    const confirmed = window.confirm(
+      `Delete expense "${description}"?`
+    );
+
+    if (!confirmed) return;
 
     try {
       await expenseAPI.delete(id);
-      addToast('Expense removed', 'success');
+
+      addToast(
+        'Expense removed successfully.',
+        'success'
+      );
+
       await loadData();
     } catch (err) {
-      console.error('Error deleting expense:', err);
-      addToast('Failed to delete expense', 'error');
+      console.error(
+        'Error deleting expense:',
+        err
+      );
+
+      addToast(
+        'Failed to delete expense.',
+        'error'
+      );
     }
   };
 
-  // Top spending category
+  // =========================
+  // TOP CATEGORY
+  // =========================
+
   const topCategory = useMemo(() => {
-    if (!summary.category_breakdown || summary.category_breakdown.length === 0) {
+    if (
+      !summary.category_breakdown ||
+      summary.category_breakdown.length === 0
+    ) {
       return 'None';
     }
-    return summary.category_breakdown[0].category;
+
+    return summary.category_breakdown[0]
+      .category;
   }, [summary]);
 
-  // If unauthenticated, show Auth Card
+  // =========================
+  // AUTH PAGE
+  // =========================
+
   if (!token) {
     return (
       <div className="auth-page">
+
         <div className="auth-card">
+
+          {/* Logo */}
+
           <div className="auth-header">
-            <div className="brand-icon" style={{ margin: '0 auto 16px' }}>
+
+            <div
+              className="brand-icon"
+              style={{
+                margin: '0 auto 16px',
+              }}
+            >
               💎
             </div>
-            <h1 className="brand-title" style={{ fontSize: '28px', marginBottom: '8px' }}>
+
+            <h1
+              className="brand-title"
+              style={{
+                fontSize: '28px',
+                marginBottom: '8px',
+              }}
+            >
               ExpenseFlow
             </h1>
-            <p style={{ color: 'var(--text-muted)', fontSize: '14px' }}>
-              Smart & effortless personal expense tracking
+
+            <p
+              style={{
+                color:
+                  'var(--text-muted)',
+                fontSize: '14px',
+              }}
+            >
+              Smart & effortless personal
+              expense tracking
             </p>
+
           </div>
 
+          {/* LOGIN / SIGN UP TABS */}
+
           <div className="auth-tabs">
+
             <button
               type="button"
-              className={`auth-tab ${authTab === 'login' ? 'active' : ''}`}
+              className={`auth-tab ${
+                authTab === 'login'
+                  ? 'active'
+                  : ''
+              }`}
               onClick={() => {
                 setAuthTab('login');
                 setAuthError('');
@@ -257,17 +518,25 @@ function App() {
             >
               Sign In
             </button>
+
             <button
               type="button"
-              className={`auth-tab ${authTab === 'register' ? 'active' : ''}`}
+              className={`auth-tab ${
+                authTab === 'register'
+                  ? 'active'
+                  : ''
+              }`}
               onClick={() => {
                 setAuthTab('register');
                 setAuthError('');
               }}
             >
-              Create Account
+              Sign Up
             </button>
+
           </div>
+
+          {/* ERROR */}
 
           {authError && (
             <div className="alert-error">
@@ -276,56 +545,112 @@ function App() {
             </div>
           )}
 
+          {/* AUTH FORM */}
+
           <form onSubmit={handleAuthSubmit}>
+
+            {/* USERNAME */}
+
             <div className="form-group">
-              <label className="form-label">Username</label>
+
+              <label className="form-label">
+                Username
+              </label>
+
               <input
                 type="text"
                 required
                 className="input-field"
                 placeholder="e.g. johndoe"
-                value={authForm.username}
+                value={
+                  authForm.username
+                }
                 onChange={(e) =>
-                  setAuthForm({ ...authForm, username: e.target.value })
+                  setAuthForm({
+                    ...authForm,
+                    username:
+                      e.target.value,
+                  })
                 }
               />
+
             </div>
+
+            {/* EMAIL - SIGN UP ONLY */}
 
             {authTab === 'register' && (
               <div className="form-group">
-                <label className="form-label">Email (Optional)</label>
+
+                <label className="form-label">
+                  Email
+                  <span
+                    style={{
+                      color:
+                        'var(--text-muted)',
+                      fontWeight: '400',
+                    }}
+                  >
+                    {' '}
+                    (Optional)
+                  </span>
+                </label>
+
                 <input
                   type="email"
                   className="input-field"
                   placeholder="e.g. john@example.com"
-                  value={authForm.email}
+                  value={
+                    authForm.email
+                  }
                   onChange={(e) =>
-                    setAuthForm({ ...authForm, email: e.target.value })
+                    setAuthForm({
+                      ...authForm,
+                      email:
+                        e.target.value,
+                    })
                   }
                 />
+
               </div>
             )}
 
+            {/* PASSWORD */}
+
             <div className="form-group">
-              <label className="form-label">Password</label>
+
+              <label className="form-label">
+                Password
+              </label>
+
               <input
                 type="password"
                 required
                 minLength={6}
                 className="input-field"
                 placeholder="At least 6 characters"
-                value={authForm.password}
+                value={
+                  authForm.password
+                }
                 onChange={(e) =>
-                  setAuthForm({ ...authForm, password: e.target.value })
+                  setAuthForm({
+                    ...authForm,
+                    password:
+                      e.target.value,
+                  })
                 }
               />
+
             </div>
+
+            {/* SUBMIT */}
 
             <button
               type="submit"
               className="btn-primary"
               disabled={authLoading}
-              style={{ marginTop: '12px' }}
+              style={{
+                marginTop: '12px',
+              }}
             >
               {authLoading
                 ? 'Processing...'
@@ -333,333 +658,256 @@ function App() {
                 ? 'Sign In to Dashboard'
                 : 'Create My Account'}
             </button>
+
           </form>
+
+          {/* SWITCH MESSAGE */}
+
+          <div
+            style={{
+              textAlign: 'center',
+              marginTop: '20px',
+              fontSize: '14px',
+              color:
+                'var(--text-muted)',
+            }}
+          >
+            {authTab === 'login' ? (
+              <>
+                Don't have an account?{' '}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthTab(
+                      'register'
+                    );
+                    setAuthError('');
+                  }}
+                  style={{
+                    border: 'none',
+                    background: 'none',
+                    cursor: 'pointer',
+                    fontWeight: '700',
+                    color:
+                      'var(--primary)',
+                  }}
+                >
+                  Sign Up
+                </button>
+              </>
+            ) : (
+              <>
+                Already have an account?{' '}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthTab('login');
+                    setAuthError('');
+                  }}
+                  style={{
+                    border: 'none',
+                    background: 'none',
+                    cursor: 'pointer',
+                    fontWeight: '700',
+                    color:
+                      'var(--primary)',
+                  }}
+                >
+                  Sign In
+                </button>
+              </>
+            )}
+          </div>
+
         </div>
 
-        {/* Toasts */}
+        {/* TOASTS */}
+
         <div className="toast-container">
+
           {toasts.map((toast) => (
-            <div key={toast.id} className={`toast ${toast.type}`}>
-              <span>{toast.type === 'error' ? '❌' : '✨'}</span>
-              <span>{toast.message}</span>
+            <div
+              key={toast.id}
+              className={`toast ${toast.type}`}
+            >
+              <span>
+                {toast.type === 'error'
+                  ? '❌'
+                  : '✨'}
+              </span>
+
+              <span>
+                {toast.message}
+              </span>
             </div>
           ))}
+
         </div>
+
       </div>
     );
   }
 
+  // =========================
+  // DASHBOARD
+  // =========================
+
   return (
     <div className="app-container">
-      {/* Top Navbar */}
+
+      {/* NAVBAR */}
+
       <header className="navbar">
+
         <div className="nav-content">
+
           <div className="brand">
-            <div className="brand-icon">💎</div>
-            <div className="brand-title">ExpenseFlow</div>
+
+            <div className="brand-icon">
+              💎
+            </div>
+
+            <div className="brand-title">
+              ExpenseFlow
+            </div>
+
           </div>
 
           <div className="nav-user">
+
             <div className="user-badge">
+
               <div className="user-avatar">
-                {user?.username ? user.username[0].toUpperCase() : 'U'}
+                {user?.username
+                  ? user.username[0].toUpperCase()
+                  : 'U'}
               </div>
-              <span className="username">@{user?.username || 'user'}</span>
+
+              <span className="username">
+                @{user?.username || 'user'}
+              </span>
+
             </div>
-            <button onClick={handleLogout} className="btn-logout">
+
+            <button
+              onClick={handleLogout}
+              className="btn-logout"
+            >
               Sign Out
             </button>
+
           </div>
+
         </div>
+
       </header>
 
-      {/* Main Content */}
+      {/* MAIN */}
+
       <main className="dashboard-main">
-        {/* Metric Cards Row */}
+
+        {/* METRICS */}
+
         <div className="metrics-grid">
+
+          {/* MONTHLY */}
+
           <div className="metric-card monthly">
+
             <div className="metric-header">
-              <span className="metric-label">This Month</span>
-              <span className="metric-icon">📅</span>
+              <span className="metric-label">
+                This Month
+              </span>
+
+              <span className="metric-icon">
+                📅
+              </span>
             </div>
+
             <div className="metric-value">
-              ₹{Number(summary.monthly_total || 0).toLocaleString('en-IN', {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-              })}
-            </div>
-            <div className="metric-subtitle">Current billing period</div>
-          </div>
-
-          <div className="metric-card alltime">
-            <div className="metric-header">
-              <span className="metric-label">All-Time Total</span>
-              <span className="metric-icon">💰</span>
-            </div>
-            <div className="metric-value">
-              ₹{Number(summary.all_time_total || 0).toLocaleString('en-IN', {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-              })}
-            </div>
-            <div className="metric-subtitle">Cumulative recorded spend</div>
-          </div>
-
-          <div className="metric-card count">
-            <div className="metric-header">
-              <span className="metric-label">Total Transactions</span>
-              <span className="metric-icon">🧾</span>
-            </div>
-            <div className="metric-value">{summary.expense_count || 0}</div>
-            <div className="metric-subtitle">Logged expense records</div>
-          </div>
-
-          <div className="metric-card top">
-            <div className="metric-header">
-              <span className="metric-label">Top Category</span>
-              <span className="metric-icon">🏆</span>
-            </div>
-            <div className="metric-value">{topCategory}</div>
-            <div className="metric-subtitle">Highest expenditure area</div>
-          </div>
-        </div>
-
-        {/* 2-Column Core Layout */}
-        <div className="dashboard-grid">
-          {/* Left Column: Add Expense Form */}
-          <section className="glass-card">
-            <h2 className="card-title">
-              <span>➕</span> Add New Expense
-            </h2>
-
-            <form onSubmit={handleAddExpense}>
-              <div className="form-group">
-                <label className="form-label">Amount (₹)</label>
-                <div className="input-with-prefix">
-                  <span className="input-prefix">₹</span>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0.01"
-                    required
-                    className="input-field"
-                    placeholder="0.00"
-                    value={form.amount}
-                    onChange={(e) =>
-                      setForm({ ...form, amount: e.target.value })
-                    }
-                  />
-                </div>
-              </div>
-
-              <div className="form-group">
-                <label className="form-label">Category</label>
-                <select
-                  className="select-field"
-                  value={form.category}
-                  onChange={(e) =>
-                    setForm({ ...form, category: e.target.value })
-                  }
-                >
-                  {CATEGORIES.map((cat) => (
-                    <option key={cat.id} value={cat.id}>
-                      {cat.icon} {cat.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="form-group">
-                <label className="form-label">Description / Note</label>
-                <input
-                  type="text"
-                  required
-                  className="input-field"
-                  placeholder="e.g. Lunch at cafe, Uber ride"
-                  value={form.description}
-                  onChange={(e) =>
-                    setForm({ ...form, description: e.target.value })
-                  }
-                />
-              </div>
-
-              <div className="form-group">
-                <label className="form-label">Date</label>
-                <input
-                  type="date"
-                  required
-                  className="input-field"
-                  value={form.date}
-                  onChange={(e) =>
-                    setForm({ ...form, date: e.target.value })
-                  }
-                />
-              </div>
-
-              <button
-                type="submit"
-                className="btn-primary"
-                disabled={formSubmitting}
-              >
-                {formSubmitting ? 'Saving...' : 'Add Expense'}
-              </button>
-            </form>
-          </section>
-
-          {/* Right Column: Category Breakdown & List Explorer */}
-          <section className="glass-card">
-            {/* Category Breakdown Bars */}
-            {summary.category_breakdown && summary.category_breakdown.length > 0 && (
-              <div className="category-bars">
-                <h3
-                  style={{
-                    fontSize: '15px',
-                    fontWeight: '700',
-                    color: 'var(--text-muted)',
-                    marginBottom: '14px',
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.5px',
-                  }}
-                >
-                  Category Breakdown
-                </h3>
-                {summary.category_breakdown.slice(0, 4).map((cat) => {
-                  const percentage =
-                    summary.all_time_total > 0
-                      ? Math.round((cat.total / summary.all_time_total) * 100)
-                      : 0;
-
-                  return (
-                    <div key={cat.category} className="cat-bar-item">
-                      <div className="cat-bar-info">
-                        <span className="cat-bar-name">
-                          {getCategoryIcon(cat.category)} {cat.category} ({percentage}%)
-                        </span>
-                        <span className="cat-bar-amount">
-                          ₹{cat.total.toLocaleString('en-IN', {
-                            minimumFractionDigits: 2,
-                          })}
-                        </span>
-                      </div>
-                      <div className="cat-progress-bg">
-                        <div
-                          className="cat-progress-fill"
-                          style={{ width: `${percentage}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* Controls: Search & Category Chips */}
-            <div className="explorer-controls">
-              <div className="search-box">
-                <span className="search-icon">🔍</span>
-                <input
-                  type="text"
-                  className="search-input"
-                  placeholder="Search expenses by description or category..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                />
-              </div>
-
-              <div className="filter-chips">
-                <button
-                  type="button"
-                  className={`filter-chip ${
-                    selectedCategory === 'all' ? 'active' : ''
-                  }`}
-                  onClick={() => setSelectedCategory('all')}
-                >
-                  All Categories
-                </button>
-                {CATEGORIES.map((cat) => (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    className={`filter-chip ${
-                      selectedCategory === cat.id ? 'active' : ''
-                    }`}
-                    onClick={() => setSelectedCategory(cat.id)}
-                  >
-                    {cat.icon} {cat.id}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Expenses List */}
-            <div className="expense-list">
-              {dataLoading ? (
-                <div style={{ textAlign: 'center', padding: '36px', color: 'var(--text-muted)' }}>
-                  Loading transactions...
-                </div>
-              ) : expenses.length === 0 ? (
-                <div className="empty-state">
-                  <div className="empty-icon">🍃</div>
-                  <div className="empty-title">No expenses found</div>
-                  <div className="empty-subtitle">
-                    {searchQuery || selectedCategory !== 'all'
-                      ? 'Try adjusting your search or category filter.'
-                      : 'Add your first expense on the left to get started!'}
-                  </div>
-                </div>
-              ) : (
-                expenses.map((expense) => (
-                  <div key={expense.id} className="expense-item">
-                    <div className="expense-left">
-                      <div className="category-icon-badge">
-                        {getCategoryIcon(expense.category)}
-                      </div>
-                      <div className="expense-details">
-                        <div className="expense-desc">{expense.description}</div>
-                        <div className="expense-meta">
-                          <span className="expense-tag">{expense.category}</span>
-                          <span>•</span>
-                          <span>{expense.date}</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="expense-right">
-                      <div className="expense-amount">
-                        ₹{Number(expense.amount).toLocaleString('en-IN', {
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2,
-                        })}
-                      </div>
-                      <button
-                        className="btn-delete"
-                        title="Delete expense"
-                        onClick={() =>
-                          handleDeleteExpense(expense.id, expense.description)
-                        }
-                      >
-                        🗑️
-                      </button>
-                    </div>
-                  </div>
-                ))
+              ₹
+              {Number(
+                summary.monthly_total || 0
+              ).toLocaleString(
+                'en-IN',
+                {
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2,
+                }
               )}
             </div>
-          </section>
-        </div>
-      </main>
 
-      {/* Toast Notifications */}
-      <div className="toast-container">
-        {toasts.map((toast) => (
-          <div key={toast.id} className={`toast ${toast.type}`}>
-            <span>{toast.type === 'error' ? '❌' : '✨'}</span>
-            <span>{toast.message}</span>
+            <div className="metric-subtitle">
+              Current billing period
+            </div>
+
           </div>
-        ))}
-      </div>
-    </div>
-  );
-}
 
-export default App;
+          {/* ALL TIME */}
+
+          <div className="metric-card alltime">
+
+            <div className="metric-header">
+              <span className="metric-label">
+                All-Time Total
+              </span>
+
+              <span className="metric-icon">
+                💰
+              </span>
+            </div>
+
+            <div className="metric-value">
+              ₹
+              {Number(
+                summary.all_time_total || 0
+              ).toLocaleString(
+                'en-IN',
+                {
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2,
+                }
+              )}
+            </div>
+
+            <div className="metric-subtitle">
+              Cumulative recorded spend
+            </div>
+
+          </div>
+
+          {/* COUNT */}
+
+          <div className="metric-card count">
+
+            <div className="metric-header">
+              <span className="metric-label">
+                Total Transactions
+              </span>
+
+              <span className="metric-icon">
+                🧾
+              </span>
+            </div>
+
+            <div className="metric-value">
+              {summary.expense_count || 0}
+            </div>
+
+            <div className="metric-subtitle">
+              Logged expense records
+            </div>
+
+          </div>
+
+          {/* TOP CATEGORY */}
+
+          <div className="metric-card top">
+
+            <div className="metric-header">
+              <span className="metric-label">
+                Top Category
+              </span>
+
+              <span className="metric-icon">
+                🏆
